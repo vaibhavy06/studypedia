@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { StudyProvider, useStudy } from './store/StudyContext';
 import { Sidebar } from './components/layout/Sidebar';
+import { FeatureNav } from './components/layout/FeatureNav';
 import { TopBar } from './components/layout/TopBar';
 import { GlobalSearchModal } from './components/modals/GlobalSearchModal';
 import { QuickCaptureModal } from './components/modals/QuickCaptureModal';
@@ -62,7 +63,8 @@ const AppShell: React.FC = () => {
       <Sidebar />
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar />
-        <main className="flex-1 px-4 lg:px-8 py-6 max-w-7xl w-full mx-auto">
+        <FeatureNav />
+        <main className="flex-1 px-4 lg:px-8 py-4 max-w-7xl w-full mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={activePage}

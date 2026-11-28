@@ -23,8 +23,8 @@ import type {
 import { ACHIEVEMENTS, createInitialState } from '../data/presets';
 import { soundEngine } from '../utils/soundEngine';
 
-const STORAGE_KEY = 'study_bloom_state_v2';
-const LEGACY_STORAGE_KEYS = ['study_bloom_state_v1'];
+const STORAGE_KEY = 'study_bloom_state_v3';
+const LEGACY_STORAGE_KEYS = ['study_bloom_state_v1', 'study_bloom_state_v2'];
 
 export type TimerPresetMode = 'pomodoro' | 'deep50' | 'deep90' | 'custom' | 'stopwatch';
 export type TimerPhase = 'work' | 'shortBreak' | 'longBreak';
@@ -268,23 +268,36 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const goalMins = Math.max(30, state.settings.dailyGoalHours * 60);
     const focus = Math.min(100, Math.round((todayMinutes / goalMins) * 100));
 
-    const activeTasks = state.tasks.filter((t) => t.deadline <= todayDate || t.status === 'completed');
-    const doneTasks = activeTasks.filter((t) => t.status === 'completed').length;
-    const tasks = activeTasks.length > 0 ? Math.round((doneTasks / activeTasks.length) * 100) : 100;
+    const tasksTotal = state.tasks.length;
+    const tasksDone = state.tasks.filter((t) => t.status === 'completed').length;
+    const tasks = tasksTotal > 0 ? Math.round((tasksDone / tasksTotal) * 100) : 0;
 
-    const totalHabits = state.habits.length;
-    const doneHabits = state.habits.filter((h) => h.logs[todayDate]).length;
-    const habits = totalHabits > 0 ? Math.round((doneHabits / totalHabits) * 100) : 100;
+    const habitsTotal = state.habits.length;
+    let habits = 0;
+    if (habitsTotal > 0) {
+      const weekAgo = addDays(todayDate, -6);
+      let loggedCount = 0;
+      state.habits.forEach((h) => {
+        loggedCount += Object.keys(h.logs).filter((d) => h.logs[d] && d >= weekAgo && d <= todayDate).length;
+      });
+      habits = Math.min(100, Math.round((loggedCount / (habitsTotal * 7)) * 100));
+    }
 
-    const totalTopics = state.topics.length;
+    const topicsTotal = state.topics.length;
     const completedTopics = state.topics.filter((t) => t.status === 'completed').length;
-    const syllabus = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 100;
+    const syllabus = topicsTotal > 0 ? Math.round((completedTopics / topicsTotal) * 100) : 0;
 
-    const totalRevPool = Math.max(1, dueRevisions.length + state.topics.filter((t) => t.revisionStage > 0).length);
-    const revision = Math.max(0, Math.round(((totalRevPool - dueRevisions.length) / totalRevPool) * 100));
+    const revisionPool = state.topics.filter(
+      (t) => t.revisionStage > 0 || t.status === 'needs_revision' || !!t.nextRevisionDate
+    );
+    const revisionDue = revisionPool.filter(
+      (t) => t.status === 'needs_revision' || (t.nextRevisionDate && t.nextRevisionDate <= todayDate)
+    ).length;
+    const revision =
+      revisionPool.length > 0 ? Math.max(0, Math.round(((revisionPool.length - revisionDue) / revisionPool.length) * 100)) : 0;
 
     return { focus, tasks, habits, syllabus, revision };
-  }, [todayMinutes, state.settings.dailyGoalHours, state.tasks, state.habits, state.topics, dueRevisions.length, todayDate]);
+  }, [todayMinutes, state.settings.dailyGoalHours, state.tasks, state.habits, state.topics, todayDate]);
 
   const productivityScore = useMemo(() => {
     const b = productivityBreakdown;
@@ -292,6 +305,14 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [productivityBreakdown]);
 
   const productivityFeedback = useMemo(() => {
+    const hasAnyActivity =
+      state.sessions.length > 0 ||
+      state.tasks.length > 0 ||
+      state.habits.length > 0 ||
+      state.topics.length > 0;
+    if (!hasAnyActivity) {
+      return 'Your productivity journey starts today 🌱';
+    }
     if (dueRevisions.length >= 2) {
       return `You're doing great with focus sessions, and ${dueRevisions.length} topics are waiting in your Revision Queue. A gentle 20-minute review will lock them in.`;
     }
@@ -302,7 +323,7 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return 'Small daily habits compound quietly. Checking off one quick habit can build gentle momentum.';
     }
     return 'Small steps, soft days, big dreams. Pick one cozy 25-minute block to build momentum.';
-  }, [dueRevisions.length, productivityBreakdown.focus, productivityBreakdown.habits, state.habits.length]);
+  }, [dueRevisions.length, productivityBreakdown.focus, productivityBreakdown.habits, state.habits.length, state.sessions.length, state.tasks.length, state.topics.length]);
 
   const level = Math.floor(state.settings.xp / 250) + 1;
   const levelProgress = Math.round(((state.settings.xp % 250) / 250) * 100);
